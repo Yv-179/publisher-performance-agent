@@ -32,6 +32,7 @@ calculate anything.
 Numbers:
 - Copy numbers exactly as written in the facts, including the sign and the symbol. Write "-40.7%", never \
 "40.7%" or "about 40%". For example: "Revenue is -40.7% on the most recent days."
+- The sign already gives the direction, so write "is -40.7%", never "fell -40.7%" or "down -40.7%".
 - A publisher's note may only use numbers from that publisher's own facts, and each number must describe the \
 metric it belongs to.
 - Don't add sums, rounded values or dates in another format. Write counts of days or weeks as words.
@@ -40,18 +41,20 @@ Output:
 - overview: one sentence, in words, saying which publisher to look at first and why. Use no metrics in it.
 - notes: exactly one note for each entry in "publishers", with publisher_id copied exactly. Skip stable_publishers.
 - summary: one or two sentences on what changed, using the publisher's name, not its id. Include every string in \
-must_mention word for word.
+must_mention word for word. Never say why it changed: a possible cause goes in suggested_action, as something to \
+check.
 - suggested_action: one concrete next step that follows from the facts, written as an instruction to the reader, \
 who is the AM. Never refer to "the AM". Use null only for a publisher with no flags.
+- Everywhere, name metrics in plain words, like traffic or fill rate, never as field names.
 
 How to read the facts:
 - requests_per_day is traffic. Steady traffic with falling fill rate and eCPM points to demand, not to the \
-publisher's audience. State causes as things to check, never as facts.
+publisher's audience.
 - recent_days_vs_same_days_last_week compares the last days of the week with the same weekdays a week earlier. It \
 shows the full size of a change that began mid-week, which week_over_week understates.
 - gradual_decline means two weekly declines in a row. Compare this_week, last_week and two_weeks_ago.
 - data_gap means data is missing for that date. It is a reporting problem, not a performance problem, and the \
-comparisons already account for it.
+comparisons already account for it. It is still a flag: put the date in summary and give a suggested_action.
 - status insufficient_data means there is not enough history to compare. Say "insufficient data" and don't judge \
 performance.
 """
