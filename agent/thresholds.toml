@@ -1,0 +1,18 @@
+# Anomaly thresholds for agent/analytics.py. Changes are fractions: 0.15 means 15%.
+
+# Fewer days than this in a week means "insufficient data", not an anomaly.
+min_days_for_comparison = 4
+
+# Recent-days view: the last days of the week against the same weekdays last week.
+recent_days = 4
+min_recent_days = 3
+
+revenue_drop_wow = 0.15
+revenue_drop_recent = 0.25
+revenue_spike_wow = 0.30
+revenue_spike_recent = 0.40
+
+# Gradual decline: two weekly declines in a row, each above the noise floor, with a large total.
+trend_metrics = ["revenue_per_day", "fill_rate", "ecpm"]
+trend_min_weekly_decline = 0.02
+trend_cumulative_decline = 0.10
