@@ -1,0 +1,145 @@
+{
+  "id": "pubapproval00001",
+  "name": "Publisher AM approval",
+  "active": false,
+  "nodes": [
+    {
+      "id": "8a1f0c10-1001-4a00-9000-000000000001",
+      "name": "From parent",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "8a1f0c10-1002-4a00-9000-000000000002",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 0],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "https://slack.com/api/chat.postMessage",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.SLACK_BOT_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({channel: $json.slack_channel, text: $json.message + '\\n\\n:white_check_mark: <' + $execution.resumeUrl + '|Approve this summary>'}) }}"
+      }
+    },
+    {
+      "id": "8a1f0c10-1003-4a00-9000-000000000003",
+      "name": "Slack accepted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [480, -80],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8a1f0c10-1103-4a00-9000-000000000003",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8a1f0c10-1004-4a00-9000-000000000004",
+      "name": "Wait for approval",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [720, -160],
+      "webhookId": "8a1f0c10-1204-4a00-9000-000000000004",
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "GET"
+      }
+    },
+    {
+      "id": "8a1f0c10-1005-4a00-9000-000000000005",
+      "name": "Record approval",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, -160],
+      "parameters": {
+        "method": "POST",
+        "url": "http://agent:8001/approvals",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({week_end: $('From parent').first().json.week_end, account_manager: $('From parent').first().json.account_manager}) }}"
+      }
+    },
+    {
+      "id": "8a1f0c10-1006-4a00-9000-000000000006",
+      "name": "Alert: Slack send failed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 100],
+      "parameters": {
+        "method": "POST",
+        "url": "https://slack.com/api/chat.postMessage",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.SLACK_BOT_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({channel: $env.SLACK_ALERT_CHANNEL, text: ':rotating_light: *Slack send failed for ' + $('From parent').first().json.account_manager + '* (week ending ' + $('From parent').first().json.week_end + ', channel ' + $('From parent').first().json.slack_channel + ')\\nReason: ' + (() => { const e = $json.error; return typeof e === 'string' ? e : [e?.message, e?.description].filter(Boolean).join(' - '); })() + '\\nThe agent already claimed this AM, so a new run will not resend it. Summary to post by hand:\\n>' + $('From parent').first().json.message.replace(/\\n/g, '\\n>')}) }}"
+      }
+    }
+  ],
+  "connections": {
+    "From parent": {
+      "main": [[{ "node": "Post to Slack", "type": "main", "index": 0 }]]
+    },
+    "Post to Slack": {
+      "main": [
+        [{ "node": "Slack accepted?", "type": "main", "index": 0 }],
+        [{ "node": "Alert: Slack send failed", "type": "main", "index": 0 }]
+      ]
+    },
+    "Slack accepted?": {
+      "main": [
+        [{ "node": "Wait for approval", "type": "main", "index": 0 }],
+        [{ "node": "Alert: Slack send failed", "type": "main", "index": 0 }]
+      ]
+    },
+    "Wait for approval": {
+      "main": [[{ "node": "Record approval", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jerusalem"
+  }
+}

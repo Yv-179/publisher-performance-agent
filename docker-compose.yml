@@ -26,8 +26,20 @@ services:
     volumes:
       - agent_data:/data
 
+  # One-shot: loads the workflow JSON from ./n8n into n8n and publishes the Monday schedule, before n8n itself starts.
+  n8n-import:
+    image: docker.n8n.io/n8nio/n8n:latest
+    entrypoint: ["sh", "-c"]
+    command: ["n8n import:workflow --separate --input=/workflows && n8n publish:workflow --id=pubapproval00001 && n8n publish:workflow --id=pubweekly000001"]
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n:/workflows:ro
+
   n8n:
     image: docker.n8n.io/n8nio/n8n:latest
+    depends_on:
+      n8n-import:
+        condition: service_completed_successfully
     ports:
       - "5678:5678"
     environment:
@@ -35,6 +47,7 @@ services:
       N8N_SECURE_COOKIE: "false"
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN}
+      SLACK_ALERT_CHANNEL: "${SLACK_ALERT_CHANNEL:-#publisher-alerts}"
     volumes:
       - n8n_data:/home/node/.n8n
       - ./n8n:/workflows:ro
