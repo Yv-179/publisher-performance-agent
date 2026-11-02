@@ -10,6 +10,22 @@ services:
     ports:
       - "8000:8000"
 
+  agent:
+    build:
+      context: .
+      dockerfile: agent/Dockerfile
+    depends_on:
+      - mock-api
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      MOCK_API_URL: http://mock-api:8000
+      MOCK_API_KEY: ${MOCK_API_KEY:-demo-key}
+      AGENT_DB: /data/agent.db
+    ports:
+      - "8001:8001"
+    volumes:
+      - agent_data:/data
+
   n8n:
     image: docker.n8n.io/n8nio/n8n:latest
     ports:
@@ -24,4 +40,5 @@ services:
       - ./n8n:/workflows:ro
 
 volumes:
+  agent_data:
   n8n_data:
