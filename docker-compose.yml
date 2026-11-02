@@ -29,7 +29,7 @@ services:
 
   # One-shot: loads the workflow JSON from ./n8n into n8n and publishes the Monday schedule, before n8n itself starts.
   n8n-import:
-    image: docker.n8n.io/n8nio/n8n:latest
+    image: docker.n8n.io/n8nio/n8n:2.45.7
     entrypoint: ["sh", "-c"]
     command: ["n8n import:workflow --separate --input=/workflows && n8n publish:workflow --id=pubapproval00001 && n8n publish:workflow --id=pubweekly000001"]
     volumes:
@@ -37,7 +37,7 @@ services:
       - ./n8n:/workflows:ro
 
   n8n:
-    image: docker.n8n.io/n8nio/n8n:latest
+    image: docker.n8n.io/n8nio/n8n:2.45.7
     depends_on:
       n8n-import:
         condition: service_completed_successfully

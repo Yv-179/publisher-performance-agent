@@ -6,23 +6,23 @@ This is a concept demo. All publishers, people and metrics are invented.
 
 ## The result
 
-A real message from a run on the mock data, as posted to `#am-dana-kessler`:
+A real message from a run on the mock data, for `#am-dana-kessler`. n8n adds the approval link when it posts it:
 
 > **Weekly publisher summary, week ending 2026-11-01**
 >
-> Look at Cobalt Gaming Hub first, because its revenue has dropped sharply on the most recent days, while Driftwood Travel's issue is a missing day of reporting data.
+> Look at Cobalt Gaming Hub first, since its revenue has dropped sharply in the most recent days while its traffic has held steady.
 >
 > **Cobalt Gaming Hub**
 >
-> Cobalt Gaming Hub's revenue per day is -40.7% on the most recent days compared with the same days last week, with fill rate at -20.0% and eCPM at -24.2% over the same period while traffic stayed nearly flat at -2.1%.
+> Cobalt Gaming Hub revenue per day is -40.7% on the most recent days compared with the same days last week. Traffic is steady, but fill rate and eCPM have fallen in the same period.
 >
-> Suggested: Check with the demand partners and your ad server settings for Cobalt Gaming Hub to see whether bids or fill dropped, since traffic held steady while fill rate and eCPM fell.
+> Suggested: Check demand partner and bid activity for Cobalt Gaming Hub over the last few days, since steady traffic with falling fill rate and eCPM points to demand rather than the audience.
 >
 > **Driftwood Travel**
 >
-> Driftwood Travel has no data for 2026-10-27, so this week includes only six days of data instead of seven, and the recent-day comparisons are otherwise stable.
+> Driftwood Travel has no performance change to report, and revenue per day is +4.2% on the most recent days compared with the same days last week. Data is missing for 2026-10-27, so this week has six days of data instead of seven.
 >
-> Suggested: Ask the reporting team to confirm why 2026-10-27 is missing for Driftwood Travel and to backfill that day before you rely on this week's totals.
+> Suggested: Confirm with the reporting team why data is missing for 2026-10-27 for Driftwood Travel and whether that day can be backfilled.
 >
 > Stable (5): Bluepine Gazette, Harborline News, Maple & Thyme Recipes, Quartzfield Tech, Lumen Sports Wire
 >
@@ -97,6 +97,7 @@ flowchart TB
 | `agent/main.py` | `POST /run`, `POST /approvals`, `GET /runs`, `GET /health` |
 | `n8n/*.json` | The two workflows, imported and published automatically on startup |
 | `scripts/generate_data.py`, `data/` | Mock data generator and the committed dataset |
+| `evals/run_evals.py`, `evals/results/` | Paid evals of the LLM step and their saved runs |
 
 ## Run it
 
@@ -170,7 +171,7 @@ pip install -r requirements.txt
 pytest
 ```
 
-102 tests, with no API key needed and no paid calls.
+120 tests, with no API key needed and no paid calls.
 
 ## Key design decisions
 
@@ -196,7 +197,7 @@ pytest
 - Slack's "Send and Wait" buttons need a public HTTPS URL, so the message carries a plain link to n8n's resume URL instead. That keeps the demo on localhost.
 - n8n doesn't fire error workflows for manual runs, so failures are red branches on the canvas that post to the alerts channel.
 
-**Claude Haiku 5.5 at low effort.** This is short writing from given facts, which shouldn't need a larger model, and it costs about a tenth of a cent per run. The evals will test that assumption against Sonnet 5.5.
+**Claude Haiku 5.5 at low effort.** This is short writing from given facts, and in the evals it passed every hard check at about $0.0015 per run. Sonnet 5.5 writes cleaner sentences, so this is a judgment call rather than a clear win. The [Evals](#evals) section has the numbers.
 
 **Failures stay loud.** The fetch retries 429, 5xx and connection errors up to 4 attempts with exponential backoff, and respects `Retry-After`. It doesn't retry a wrong API key, because that fails the same way every time. An empty answer from the metrics API is an error, so "no data" can't look like a quiet success. Secrets live only in `.env`.
 
@@ -224,14 +225,14 @@ pytest
 
 ## Cost per run
 
-Measured on real runs for 3 AMs and 20 publishers, at $0.10 per million input tokens and $0.50 per million output tokens:
+Measured on 20 real runs of the final prompt for 3 AMs and 20 publishers, at $0.10 per million input tokens and $0.50 per million output tokens:
 
 | Run | LLM calls | Input tokens | Output tokens | Cost |
 | --- | --- | --- | --- | --- |
-| Normal | 3 | about 6,600 | 905 to 967 | $0.0011 |
-| With one validation retry | 4 | 9,203 | 1,901 | $0.0019 |
+| Normal | 3 | 7,031 | 890 to 1,741 | $0.0011 to $0.0016 |
+| With one validation retry | 4 | 9,685 | 2,206 | $0.0021 |
 
-That's about 6 cents a year at this scale, and about $6 a year at 100 times the size. LLM cost isn't the constraint here. Hosting and the AMs' trust in the output matter far more. At Sonnet 5.5 prices the same tokens would cost about $0.023 per run (an estimate, not measured).
+The average is $0.0015 per run. That's about 8 cents a year at this scale, and about $8 a year at 100 times the size. LLM cost isn't the constraint here. Hosting and the AMs' trust in the output matter far more. Sonnet 5.5 measured $0.0223 per run in the evals, about $1 a year more for 3 AMs.
 
 Each run logs its tokens and cost, and `GET /runs` shows them per AM.
 
@@ -247,13 +248,55 @@ I'd take a baseline before rollout and agree on targets with the CS team:
 
 ## Evals
 
-**Not built yet.** The plan is a small test set that runs the real LLM step and checks that every flagged publisher appears in the summary and that the numbers match the data, using the same `validate_summary` that runs in production. It will also cover what the validator can't see (below) and compare Haiku 5.5 with Sonnet 5.5.
+`python -m evals.run_evals --paid` runs the real LLM step, including the retry and the template fallback, on the mock data for all 3 AMs: 20 times on Haiku 5.5 and 5 times on Sonnet 5.5. It costs about $0.14, and it's separate from `pytest` because it spends money. Without `--paid` it makes no API calls, and `--regrade FILE` grades a saved run again for free.
 
-What exists today is the runtime validator on every message, plus unit tests that use a fake LLM client.
+Results for the final prompt (saved in `evals/results/run-20261102-184507.jsonl` and `run-20261102-184620.jsonl`):
+
+| Metric | Haiku 5.5 | Sonnet 5.5 |
+| --- | --- | --- |
+| Summaries graded | 60 | 15 |
+| Pass, all checks (95% CI) | 60/60 = 100% (94%-100%) | 15/15 = 100% (80%-100%) |
+| Passed on the first attempt | 59/60 | 15/15 |
+| Needed a retry | 1 | 0 |
+| Template fallbacks | 0 | 0 |
+| Numbers checked for their metric | 186 | 57 |
+| Summaries with a wrong metric | 0 | 0 |
+| Numbers with no metric named | 0 | 0 |
+| Summaries with raw field names | 0 | 0 |
+| Sentences with a double negative | 2 | 0 |
+| Notes stating a cause as fact | 2/100 | 0/25 |
+| Tokens per 3-AM run, in / out | 7,164 / 1,524 | 7,031 / 824 |
+| Cost per 3-AM run | $0.0015 | $0.0223 |
+| Seconds per summary | 3.0 | 2.5 |
+
+**What a pass means.** The summary came from the LLM, not the template, it passed the same `validate_summary` that runs in production, and no number is attached to the wrong metric. The validator can't catch that last one, for example `-20.0%` (fill rate) described as eCPM, so a deterministic check in `evals/run_evals.py` covers it.
+
+**Why a pass can be trusted.** Every run starts with mutation cases: deliberately broken summaries (invented number, wrong sign, missing publisher, wrong metric) that must fail, and correct rewordings that must pass. If one misbehaves, the run stops before any API call.
+
+**What the evals changed.** The first full run passed everything, but reading the output showed problems the pass rate hid, so I changed the prompt and ran it again:
+
+| Metric | Haiku before | Haiku after | Sonnet before | Sonnet after |
+| --- | --- | --- | --- | --- |
+| Needed a retry | 4 | 1 | 0 | 0 |
+| Summaries with raw field names | 0 | 0 | 4 | 0 |
+| Sentences with a double negative, like "fell -40.7%" | 10 | 2 | 2 | 0 |
+| Notes stating a cause as fact, by regex | 12/100 | 2/100 | 1/25 | 0/25 |
+| Notes stating a cause as fact, wider count | 36/100 | 13/100 | 4/25 | 0/25 |
+| Output tokens per run | 1,102 | 1,524 | 942 | 824 |
+| Cost per run | $0.0013 | $0.0015 | $0.0227 | $0.0223 |
+
+Not everything improved. Haiku now writes about 38% more output, so its cost per run went up slightly. All 4 earlier retries came from the data gap publisher, and those are gone. The remaining one is a new kind: the first attempt left out a note, and the retry fixed it. That happened once in each of the last two Haiku runs and never in the first, so the new prompt may be causing it.
+
+**A metric that fell to 0 without fixing the problem.** My first prompt change took the cause regex from 12/100 to 0/100. A wider count showed no real improvement, with unhedged causes going from 36/100 to 40/100: the model had swapped "driven by" for phrases like "so the drop is on the demand side", which it took from a line in my own prompt. Rewriting that line as an instruction for `suggested_action` brought the wider count down to 13/100. The wider count is a rough one-off script and isn't in the repo, but the regex alone would have overstated the fix.
+
+**Why Haiku.** Both models pass every hard check. Sonnet's wording is cleaner, and the price gap is only about $1 a year for 3 AMs, so this isn't a cost argument. I kept Haiku because the differences are in wording, not correctness, an AM reads every message before approving it, and Sonnet's sample is small. Putting both in front of real AMs is how I'd settle it.
+
+**Limits.** This is 3 inputs from one week of mock data, so the intervals describe repeats on those inputs, not new data. Swapped values inside a list ("fill rate and eCPM are A and B") still pass. The quality of the suggested actions isn't scored.
 
 ## Known limitations
 
 - The validator catches invented, rounded, wrong-sign and other-publisher numbers. It doesn't catch a correct number attached to the wrong metric within the same publisher, or qualitative words like "sharply". The AM's approval is the last check.
+- Haiku still states causes as fact in about 13 of 100 notes, by a rough count. The validator can't catch this either.
 - If the Slack send fails, nothing resends it. If the alerts channel is misconfigured too, the alert itself fails silently.
 - The Slack channel name is derived from the AM's name. A real version needs a mapping table.
 - SQLite and localhost approval links suit a single-machine demo, not production.
