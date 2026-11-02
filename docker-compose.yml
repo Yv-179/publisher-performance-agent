@@ -1,0 +1,27 @@
+name: publisher-performance-agent
+
+services:
+  mock-api:
+    build:
+      context: .
+      dockerfile: mock_api/Dockerfile
+    environment:
+      MOCK_API_KEY: ${MOCK_API_KEY:-demo-key}
+    ports:
+      - "8000:8000"
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    ports:
+      - "5678:5678"
+    environment:
+      WEBHOOK_URL: http://localhost:5678/
+      N8N_SECURE_COOKIE: "false"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n:/workflows:ro
+
+volumes:
+  n8n_data:
