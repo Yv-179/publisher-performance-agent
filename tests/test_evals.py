@@ -91,6 +91,18 @@ def test_raw_field_names_are_reported_without_failing_the_case(dana):
     assert graded["validator_errors"] == graded["wrong_metric"] == []
 
 
+def test_wording_problems_are_reported_without_failing_the_case(dana):
+    summary = template_summary(dana)
+    summary.notes[0].summary = (
+        "Revenue fell -40.7%, driven by fill rate. Due to demand, fill rate is -20.0%. "
+        "Traffic is -2.1%, which may be due to demand."
+    )
+    graded = grade(summary, dana)
+    assert graded["double_negatives"] == ["Revenue fell -40.7%, driven by fill rate."]
+    assert graded["stated_causes"] == ["Revenue fell -40.7%, driven by fill rate. Due to demand, fill rate is -20.0%."]
+    assert graded["validator_errors"] == graded["wrong_metric"] == []
+
+
 def test_first_attempt_pass(dana):
     row = run_case(FakeClient([template_summary(dana)]), dana, MODEL, 0)
     assert passed(row)

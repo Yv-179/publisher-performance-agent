@@ -57,6 +57,9 @@ METRIC_WORDS = {
 RAW_FIELD = re.compile(r"\b[a-z]+_[a-z0-9_]+\b")
 METRIC_WORD = re.compile("|".join(rf"(?P<{name}>\b(?:{words})\b)" for name, words in METRIC_WORDS.items()), re.I)
 SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+")
+DOUBLE_NEGATIVE = re.compile(r"\b(down|fell|fallen|dropped|declined|decreased)\b[^.,;]{0,12}-\d", re.I)
+CAUSE_WORD = re.compile(r"\b(driven by|caused by|due to|because of|as a result of)\b", re.I)
+HEDGE_WORD = re.compile(r"\b(looks?|appears?|may|might|seems?|could|likely|possibly|check)\b", re.I)
 # "fill rate and eCPM are ..." names both metrics for the numbers that follow.
 METRIC_LIST_GAP = re.compile(r"\s*(?:,\s*and|,|and|&|/)\s*")
 # "-20.0% drop in fill rate" or "$958 a day in revenue": the metric comes right after its number.
@@ -144,14 +147,37 @@ def raw_field_names(summary):
     return sorted({name for text in texts for name in RAW_FIELD.findall(text)})
 
 
+def wording_problems(summary):
+    """Rough regexes over the notes, reported only: "fell -40.7%" reads badly, but the number in it is right.
+
+    Returns (double_negatives, stated_causes): the matching sentences, and one entry per note that states a cause
+    as fact. The overview stays out, because it has to say why a publisher comes first.
+    """
+    double_negatives, stated_causes = [], []
+    for note in summary.notes:
+        sentences = [
+            sentence
+            for text in (note.summary, note.suggested_action or "")
+            for sentence in SENTENCE_BREAK.split(normalize(text))
+        ]
+        double_negatives += [sentence for sentence in sentences if DOUBLE_NEGATIVE.search(sentence)]
+        causes = [sentence for sentence in sentences if CAUSE_WORD.search(sentence) and not HEDGE_WORD.search(sentence)]
+        if causes:
+            stated_causes.append(" ".join(causes))
+    return double_negatives, stated_causes
+
+
 def grade(summary, facts):
     wrong, unnamed, checked = metric_problems(summary, facts)
+    double_negatives, stated_causes = wording_problems(summary)
     return {
         "validator_errors": validate_summary(summary, facts),
         "wrong_metric": wrong,
         "unnamed_metric": unnamed,
         "numbers_checked": checked,
         "raw_fields": raw_field_names(summary),
+        "double_negatives": double_negatives,
+        "stated_causes": stated_causes,
     }
 
 
@@ -294,6 +320,8 @@ REPORT_LABELS = (
     "Summaries with a wrong metric",
     "Numbers with no metric named",
     "Summaries with raw field names",
+    "Sentences with a double negative",
+    "Notes stating a cause as fact",
     "Tokens per 3-AM run, in / out",
     "Cost per 3-AM run",
     "Total cost",
@@ -312,6 +340,7 @@ def report_column(rows, am_count):
     runs = len(rows) / am_count
     total_cost = sum(row["cost_usd"] for row in rows)
     share = passes / len(graded) if graded else 0
+    notes = sum(len(row["summary"]["notes"]) for row in graded)
     return (
         str(len(graded)),
         f"{passes}/{len(graded)} = {share:.0%} ({low:.0%}-{high:.0%})",
@@ -322,6 +351,8 @@ def report_column(rows, am_count):
         str(sum(bool(row["wrong_metric"]) for row in graded)),
         str(sum(len(row["unnamed_metric"]) for row in graded)),
         str(sum(bool(row["raw_fields"]) for row in graded)),
+        str(sum(len(row["double_negatives"]) for row in graded)),
+        f"{sum(len(row['stated_causes']) for row in graded)}/{notes}",
         f"{usage.input_tokens / runs:,.0f} / {usage.output_tokens / runs:,.0f}",
         f"${total_cost / runs:.4f}",
         f"${total_cost:.4f}",
