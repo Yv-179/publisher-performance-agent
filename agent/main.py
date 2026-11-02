@@ -40,7 +40,9 @@ def get_llm_client():
 
 
 def get_today():
-    return date.today()
+    # The mock data is a fixed window, so the demo pins the date. Without AS_OF_DATE this is the real clock.
+    as_of = os.getenv("AS_OF_DATE")
+    return date.fromisoformat(as_of) if as_of else date.today()
 
 
 def last_complete_week_end(today):

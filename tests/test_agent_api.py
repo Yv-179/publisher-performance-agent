@@ -69,6 +69,19 @@ def test_last_complete_week_end(today, expected):
     assert last_complete_week_end(today) == expected
 
 
+def test_today_comes_from_as_of_date_when_set(monkeypatch):
+    monkeypatch.setenv("AS_OF_DATE", "2026-11-02")
+    assert main.get_today() == MONDAY
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_today_is_the_real_clock_without_as_of_date(monkeypatch, value):
+    monkeypatch.delenv("AS_OF_DATE", raising=False)
+    if value is not None:
+        monkeypatch.setenv("AS_OF_DATE", value)  # Compose passes an empty string for a blank variable.
+    assert main.get_today() == date.today()
+
+
 def test_first_run_returns_one_message_per_account_manager(client, llm):
     response = client.post("/run")
     assert response.status_code == 200

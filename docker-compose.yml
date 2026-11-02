@@ -21,6 +21,7 @@ services:
       MOCK_API_URL: http://mock-api:8000
       MOCK_API_KEY: ${MOCK_API_KEY:-demo-key}
       AGENT_DB: /data/agent.db
+      AS_OF_DATE: ${AS_OF_DATE:-2026-11-02}
     ports:
       - "8001:8001"
     volumes:
